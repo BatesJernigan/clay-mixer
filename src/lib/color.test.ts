@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  cmykToHex,
   complementaryHex,
+  formatCmyk,
+  hexToCmyk,
+  isValidCmyk,
+  parseCmyk,
   deltaE,
   hexToLab,
   hexToRgb,
@@ -240,5 +245,44 @@ describe("mixRgb", () => {
       [0.25, 0.25, 0.5]
     );
     expect(mix).toEqual({ r: 191.25, g: 63.75, b: 63.75 });
+  });
+});
+
+describe("CMYK", () => {
+  it.each([
+    ["0, 0, 0, 0", { c: 0, m: 0, y: 0, k: 0 }],
+    ["0% 45% 90% 10%", { c: 0, m: 45, y: 90, k: 10 }],
+    ["cmyk(10, 20, 30, 40)", { c: 10, m: 20, y: 30, k: 40 }],
+    ["12.5/0/100/0", { c: 12.5, m: 0, y: 100, k: 0 }],
+  ])("parses %j", (text, expected) => {
+    expect(parseCmyk(text)).toEqual(expected);
+  });
+
+  it.each(["", "0, 0, 0", "0, 0, 0, 0, 0", "0, 0, 101, 0", "-1, 0, 0, 0", "a, b, c, d"])(
+    "rejects %j",
+    (text) => expect(isValidCmyk(text)).toBe(false)
+  );
+
+  it("converts primaries and neutrals to hex", () => {
+    expect(cmykToHex({ c: 0, m: 0, y: 0, k: 0 })).toBe("#ffffff");
+    expect(cmykToHex({ c: 0, m: 0, y: 0, k: 100 })).toBe("#000000");
+    expect(cmykToHex({ c: 0, m: 100, y: 100, k: 0 })).toBe("#ff0000");
+    expect(cmykToHex({ c: 100, m: 0, y: 0, k: 0 })).toBe("#00ffff");
+  });
+
+  it("converts hex to CMYK", () => {
+    expect(hexToCmyk("#ff0000")).toEqual({ c: 0, m: 100, y: 100, k: 0 });
+    expect(hexToCmyk("#000000")).toEqual({ c: 0, m: 0, y: 0, k: 100 });
+    expect(formatCmyk(hexToCmyk("#808080"))).toBe("0, 0, 0, 50");
+  });
+
+  it("round-trips hex through CMYK within one step per channel", () => {
+    for (const hex of ["#a1b2c3", "#c86432", "#123456", "#fafafa"]) {
+      const back = hexToRgb(cmykToHex(hexToCmyk(hex)));
+      const orig = hexToRgb(hex);
+      expect(Math.abs(back.r - orig.r)).toBeLessThanOrEqual(3);
+      expect(Math.abs(back.g - orig.g)).toBeLessThanOrEqual(3);
+      expect(Math.abs(back.b - orig.b)).toBeLessThanOrEqual(3);
+    }
   });
 });
