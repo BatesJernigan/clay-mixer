@@ -163,3 +163,74 @@ export function mixRgb(colors: RGB[], weights: number[]): RGB {
   );
   return totals;
 }
+
+/** CMYK with each channel as a percentage, 0–100. */
+export interface CMYK {
+  c: number;
+  m: number;
+  y: number;
+  k: number;
+}
+
+/**
+ * Parses "C, M, Y, K" percentages, e.g. "0, 45, 90, 10" or "0% 45% 90% 10%".
+ * Commas, spaces or slashes may separate the four values. Returns null if
+ * there aren't exactly four numbers between 0 and 100.
+ */
+export function parseCmyk(text: string): CMYK | null {
+  const parts = text
+    .trim()
+    .replace(/^cmyk\s*\(?|\)$/gi, "")
+    .split(/[\s,/]+/)
+    .filter(Boolean)
+    .map((p) => p.replace(/%$/, ""));
+  if (parts.length !== 4) return null;
+  const nums = parts.map((p) => (/^\d+(\.\d+)?$/.test(p) ? Number(p) : NaN));
+  if (nums.some((n) => Number.isNaN(n) || n < 0 || n > 100)) return null;
+  const [c, m, y, k] = nums;
+  return { c, m, y, k };
+}
+
+export function isValidCmyk(text: string): boolean {
+  return parseCmyk(text) !== null;
+}
+
+/**
+ * Simple (non-color-managed) CMYK → RGB. Print values from a brand's chart
+ * will land close to, not exactly on, the printed color.
+ */
+export function cmykToRgb({ c, m, y, k }: CMYK): RGB {
+  const kk = 1 - k / 100;
+  return {
+    r: Math.round(255 * (1 - c / 100) * kk),
+    g: Math.round(255 * (1 - m / 100) * kk),
+    b: Math.round(255 * (1 - y / 100) * kk),
+  };
+}
+
+export function rgbToCmyk({ r, g, b }: RGB): CMYK {
+  const rn = r / 255;
+  const gn = g / 255;
+  const bn = b / 255;
+  const k = 1 - Math.max(rn, gn, bn);
+  if (k >= 1) return { c: 0, m: 0, y: 0, k: 100 };
+  const pct = (v: number) => Math.round(((v - k) / (1 - k)) * 100);
+  return {
+    c: pct(1 - rn),
+    m: pct(1 - gn),
+    y: pct(1 - bn),
+    k: Math.round(k * 100),
+  };
+}
+
+export function cmykToHex(cmyk: CMYK): string {
+  return rgbToHex(cmykToRgb(cmyk));
+}
+
+export function hexToCmyk(hex: string): CMYK {
+  return rgbToCmyk(hexToRgb(hex));
+}
+
+export function formatCmyk({ c, m, y, k }: CMYK): string {
+  return `${c}, ${m}, ${y}, ${k}`;
+}
