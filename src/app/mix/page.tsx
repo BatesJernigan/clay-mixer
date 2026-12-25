@@ -136,6 +136,7 @@ export default function MixerPage() {
                   setTargetChosen(true);
                 }}
                 label="Target color"
+                cmykButtonLabel="Update target"
               />
 
               {sharePath && (
